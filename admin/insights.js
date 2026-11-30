@@ -41,7 +41,7 @@ async function api(path) {
 // ── per-viewer preferences (never the token) ──
 const PREF_KEY = 'sv_insights_prefs';
 const prefs = Object.assign({ ui: 'en', chart: 'en', auto: false,
-  exp: { preset: '1920x1080', cw: 1600, ch: 900, ratio: 2, bg: 'white', inc: { title: true, question: true, n: true, footer: true }, footer: '' } },
+  exp: { preset: '1920x1080', cw: 1600, ch: 900, ratio: 2, bg: 'white', inc: { title: true, question: true, n: true, footer: true }, footer: '', hideId: true } },
   (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } })());
 const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} };
 
@@ -58,6 +58,8 @@ const U = {
     exportSettings: 'Export settings (PNG, ZIP, present mode)', size: 'Size', custom: 'Custom', width: 'Width (px)', height: 'Height (px)', ratio: 'Pixel ratio',
     bg: 'Background', white: 'White', transparent: 'Transparent', include: 'Include', incTitle: 'Title', incQuestion: 'Question text', incN: '“n =”', incFooter: 'Footer',
     footer: 'Footer text', footerHint: '{survey}, {n} and {date} are filled in for each chart. Active filters are always stated under the title. The preview on this page shows these settings.',
+    hideId: 'Hide identity filters in exports',
+    hideIdHint: 'PNG, copy, ZIP and present mode then say “Filtered to a subset of respondents” instead of the SAI or respondent text you filtered on. Date and language filters stay visible. The charts on this page still show the real filter.',
     presets: { '1920x1080': '1920 × 1080 (slide 16:9)', '1280x720': '1280 × 720', '1080x1080': '1080 × 1080 (square)', custom: 'Custom…' },
     tabQ: 'By question', tabC: k => `Comparison (${k})`, select: 'Select', exclude: 'Exclude N/A / Not sure', png: 'PNG', copy: 'Copy', order: 'Order',
     orderSurvey: 'Survey order', orderFirst: 'By % of the first option', chartType: 'Chart type',
@@ -81,6 +83,8 @@ const U = {
     exportSettings: 'إعدادات التصدير (PNG وZIP والعرض التقديمي)', size: 'المقاس', custom: 'مخصص', width: 'العرض (بكسل)', height: 'الارتفاع (بكسل)', ratio: 'كثافة البكسل',
     bg: 'الخلفية', white: 'بيضاء', transparent: 'شفافة', include: 'تضمين', incTitle: 'العنوان', incQuestion: 'نص السؤال', incN: '«ن =»', incFooter: 'التذييل',
     footer: 'نص التذييل', footerHint: 'تُستبدل {survey} و{n} و{date} لكل رسم. تُذكر عوامل التصفية النشطة دائمًا تحت العنوان. تعرض المعاينة في هذه الصفحة هذه الإعدادات.',
+    hideId: 'إخفاء عوامل التصفية التي تكشف هوية المجيبين في التصدير',
+    hideIdHint: 'تذكر عندئذ صور PNG والنسخ وملف ZIP والعرض التقديمي عبارة «مقصورة على مجموعة فرعية من المجيبين» بدل اسم الجهاز أو نص بيانات المجيب المستخدم في التصفية. تبقى تصفية التاريخ واللغة ظاهرة. تعرض الرسوم في هذه الصفحة التصفية الفعلية.',
     presets: { '1920x1080': '1920 × 1080 (شريحة 16:9)', '1280x720': '1280 × 720', '1080x1080': '1080 × 1080 (مربع)', custom: 'مخصص…' },
     tabQ: 'حسب السؤال', tabC: k => `مقارنة (${k})`, select: 'تحديد', exclude: 'استبعاد «غير منطبق / غير متأكد»', png: 'PNG', copy: 'نسخ', order: 'الترتيب',
     orderSurvey: 'ترتيب الاستبيان', orderFirst: 'حسب نسبة الخيار الأول', chartType: 'نوع الرسم',
@@ -131,7 +135,8 @@ function specFor(it, agg, forExport) {
   const s = stateOf(it), e = prefs.exp, lang = prefs.chart;
   return chartSpec(it, agg || aggOf(it), {
     type: s.type, lang, inc: e.inc, footer: e.footer, surveyTitle: lab(DATA.definition.title, lang) || SLUG,
-    date: new Date().toISOString().slice(0, 10), filters: describeFilters(F, lang, MODEL), total: RS.length,
+    // exports (PNG, copy, ZIP) and present mode hide identifying filters unless the option is switched off; the page shows them
+    date: new Date().toISOString().slice(0, 10), filters: describeFilters(F, lang, MODEL, { hideIdentity: !!forExport && e.hideId !== false }), total: RS.length,
     ordinal: it.m ? (it.m.q.type === 'yes_no' || inGroup(it.m.id)) : true,
     background: forExport === 'present' ? '#ffffff' : e.bg === 'white' ? '#ffffff' : null, order: s.order
   });
@@ -221,6 +226,7 @@ function renderShell() {
       <div class="fld"><label for="eBg">${esc(W.bg)}</label><select id="eBg">${opt('white', W.white, e.bg)}${opt('transparent', W.transparent, e.bg)}</select></div>
       <div class="fld" style="grid-column:1/-1"><label>${esc(W.include)}</label><div class="bar">
         ${['title', 'question', 'n', 'footer'].map(k => `<label class="chk"><input type="checkbox" id="eInc_${k}"${e.inc[k] ? ' checked' : ''}> ${esc(W['inc' + k[0].toUpperCase() + k.slice(1)] || W.incN)}</label>`).join('')}</div></div>
+      <div class="fld" style="grid-column:1/-1"><label class="chk"><input type="checkbox" id="eHideId"${e.hideId !== false ? ' checked' : ''}> ${esc(W.hideId)}</label><div class="hint">${esc(W.hideIdHint)}</div></div>
       <div class="fld" style="grid-column:1/-1"><label for="eFooter">${esc(W.footer)}</label><input id="eFooter" value="${esc(e.footer)}" placeholder="{survey} · n = {n} · {date}" style="width:100%"><div class="hint">${esc(W.footerHint)}</div></div>
     </div></details>
     <div class="tabs" role="tablist"><button id="tabQ" type="button" class="${tab === 'q' ? 'on' : ''}">${esc(W.tabQ)}</button><button id="tabC" type="button" class="${tab === 'c' ? 'on' : ''}">${esc(W.tabC(GROUPS.length))}</button></div>
@@ -249,6 +255,7 @@ function wireShell() {
   eset('ePreset', t => { e.preset = t.value; }); eset('eW', t => { e.cw = Number(t.value) || 1600; }); eset('eH', t => { e.ch = Number(t.value) || 900; });
   eset('eRatio', t => { e.ratio = Number(t.value) || 2; }); eset('eBg', t => { e.bg = t.value; });
   ['title', 'question', 'n', 'footer'].forEach(k => eset('eInc_' + k, t => { e.inc[k] = t.checked; }));
+  eset('eHideId', t => { e.hideId = t.checked; });
   $('#eFooter').addEventListener('input', ev => { e.footer = ev.target.value; savePrefs(); clearTimeout(wireShell.ft); wireShell.ft = setTimeout(refreshCards, 250); });
   $('#tabQ').onclick = () => { tab = 'q'; renderShell(); };
   $('#tabC').onclick = () => { tab = 'c'; renderShell(); };
@@ -386,7 +393,7 @@ function exportSize() {
   }
   return e.preset.split('x').map(Number);
 }
-async function renderBlob(it, mode) {
+async function renderBlob(it, mode = 'export') {
   await fontsReady();                       // never rasterise with a fallback font
   const [w, h] = exportSize(), r = prefs.exp.ratio || 1, c = document.createElement('canvas');
   c.width = w * r; c.height = h * r;

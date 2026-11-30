@@ -9,7 +9,7 @@ export const CT = {
     excluded: k => `${k} “N/A / Not sure” excluded from the base`, rankings: 'rankings',
     defaultOrder: k => `${k} left in the default order not counted`, completed: 'completed responses',
     perQuestion: 'n per question on the right', filters: 'Filters', language: 'Language', langs: { en: 'English', ar: 'Arabic' },
-    submitted: 'Submitted', from: 'from', to: 'to', sai: 'SAI', contains: 'contains',
+    submitted: 'Submitted', from: 'from', to: 'to', sai: 'SAI', contains: 'contains', subset: 'Filtered to a subset of respondents',
     multiNote: 'Several answers allowed: percentages can add up to more than 100%.',
     meanNote: 'Mean rank: 1 = ranked highest, so a shorter bar means a higher priority.',
     rank: k => `Rank ${k}`, respondents: 'respondents', noData: 'No answers for the current filters',
@@ -22,7 +22,7 @@ export const CT = {
     excluded: k => `استُبعد ${k} «غير منطبق / غير متأكد» من الأساس`, rankings: 'ترتيبًا',
     defaultOrder: k => `لم يُحتسب ${k} تُرك بالترتيب الافتراضي`, completed: 'إجابة مكتملة',
     perQuestion: 'عدد المجيبين لكل سؤال على الجانب', filters: 'عوامل التصفية', language: 'اللغة', langs: { en: 'الإنجليزية', ar: 'العربية' },
-    submitted: 'تاريخ الإرسال', from: 'من', to: 'إلى', sai: 'الجهاز', contains: 'يحتوي على',
+    submitted: 'تاريخ الإرسال', from: 'من', to: 'إلى', sai: 'الجهاز', contains: 'يحتوي على', subset: 'مقصورة على مجموعة فرعية من المجيبين',
     multiNote: 'يُسمح بأكثر من إجابة: قد يتجاوز مجموع النسب 100%.',
     meanNote: 'متوسط الترتيب: 1 = الأعلى ترتيبًا، فالشريط الأقصر يعني أولوية أعلى.',
     rank: k => `المرتبة ${k}`, respondents: 'مجيبًا', noData: 'لا توجد إجابات وفق عوامل التصفية الحالية',
@@ -33,11 +33,15 @@ export const CT = {
 };
 
 // "Filters: Language: Arabic · Submitted from 2026-11-01 to 2026-11-15 · …" (empty when no filter is active)
-export function describeFilters(f, lang, model) {
+// opts.hideIdentity: filters that identify respondents (SAI, respondent text fields) are replaced by a generic phrase,
+// so an exported slide never shows whose answers it is; date and language filters stay.
+export function describeFilters(f, lang, model, opts = {}) {
   const W = CT[lang] || CT.en, parts = [];
   if (!f) return '';
   if (f.from || f.to) parts.push(`${W.submitted} ${f.from ? W.from + ' ' + f.from : ''}${f.from && f.to ? ' ' : ''}${f.to ? W.to + ' ' + f.to : ''}`);
   if (f.lang) parts.push(`${W.language}: ${W.langs[f.lang] || f.lang}`);
+  const identity = !!(f.sai || (f.field && f.text && f.text.trim()));
+  if (opts.hideIdentity) { if (identity) parts.push(W.subset); return parts.length ? `${W.filters}: ${parts.join(' · ')}` : ''; }
   if (f.sai) parts.push(`${W.sai}: ${f.sai}`);
   if (f.field && f.text && f.text.trim()) {
     const m = (model || []).find(x => x.id === f.field);
