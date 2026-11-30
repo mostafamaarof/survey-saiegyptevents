@@ -382,7 +382,8 @@
       body+=renderQStats(q,resp,d.definition.default_lang||'en');
     });
     var sbar='<div class="card statusbar"><div class="row" style="justify-content:space-between">'+statusPill(d.survey)+
-      '<span class="copy" id="goSettings">Edit availability →</span></div></div>';
+      '<span class="row" style="gap:14px"><a class="btn btn-ghost btn-sm" id="insightsLink" href="/admin/insights.html?survey='+encodeURIComponent(current)+'">Results visualizer</a>'+
+      '<span class="copy" id="goSettings">Edit availability →</span></span></div></div>';
     document.getElementById('tabBody').innerHTML=sbar+tiles+body;
     document.getElementById('goSettings').onclick=function(){ tab='settings'; renderBody(); };
     [].forEach.call(document.querySelectorAll('.bf'),function(b){var w=b.dataset.w;requestAnimationFrame(function(){b.style.width=w+'%';});});
@@ -440,7 +441,8 @@
           '<option value="en"'+((d.definition.default_lang||'en')==='ar'?'':' selected')+'>Excel: English</option>'+
           '<option value="ar"'+((d.definition.default_lang||'en')==='ar'?' selected':'')+'>Excel: العربية</option></select>'+
         '<button class="btn btn-primary btn-sm" id="xlsxBtn" title="Formatted workbook: all answers, a summary and the question list">Export Excel</button>'+
-        '<button class="btn btn-ghost btn-sm" id="csvBtn">Export CSV</button></div></div>'+
+        '<button class="btn btn-ghost btn-sm" id="csvBtn">Export CSV</button>'+
+        '<a class="btn btn-ghost btn-sm" href="/admin/insights.html?survey='+encodeURIComponent(current)+'" title="Charts of the completed responses, PNG export and present mode">Results visualizer</a></div></div>'+
       '<div style="overflow:auto"><table><thead><tr><th>SAI / Source</th><th>Status</th><th>Updated</th><th>Language</th></tr></thead><tbody>'+
       (rows.length? rows.map(function(r){
         var src=(r.sai_name? esc(r.sai_name):'<span class="muted">Anonymous</span>')+(r.link_label?' <span class="muted">· link: '+esc(r.link_label)+'</span>':'');
