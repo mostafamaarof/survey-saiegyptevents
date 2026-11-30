@@ -3,7 +3,7 @@
 // writes anything. The admin token stays in sessionStorage (shared with the admin page), is sent only as a Bearer header,
 // and is never put in a URL, a log line or an export.
 import { questionModel, CHART_TYPES, defaultChart, filterResponses, activeFilters, saiList, profileFields, aggregate, comparisonGroups, aggregateGroup, lab, usesLastSave } from '/insights-data.js';
-import { chartSpec, describeFilters } from '/insights-specs.js';
+import { chartSpec, describeFilters } from '/insights-specs.js';   // the PowerPoint modules are loaded on demand
 import { renderChart, naturalHeight, fontsReady, hitAt, LOGICAL_W } from '/charts.js';
 import { zip } from '/xlsx.js';
 
@@ -52,6 +52,8 @@ const U = {
     loginHint: 'Use the same admin token as the survey admin page.', loginErr: 'That token was not accepted.', netErr: 'Cannot reach the server. Try again in a moment.',
     pick: 'Choose a survey', completed: 'completed', nAll: k => `n = ${k} completed responses`, nFiltered: (k, t) => `n = ${k} of ${t} completed responses (filtered)`,
     updated: 'Updated', refresh: 'Refresh', auto: 'Auto-refresh every 60 s', chartLang: 'Chart language', uiToggle: 'العربية',
+    pptx: 'Export PowerPoint (.pptx)', pptMode: 'PowerPoint', pptCharts: 'Editable charts', pptPictures: 'Pictures',
+    pptxDone: k => `PowerPoint deck downloaded (${k} slides)`,
     present: 'Present', zip: 'Export selected as PNG (ZIP)', selAll: 'Select all', selNone: 'Clear selection', selected: k => `${k} selected`,
     filters: 'Filters', from: 'Submitted from', to: 'Submitted to', lang: 'Language of submission', all: 'All', en: 'English', ar: 'Arabic',
     sai: 'SAI', field: 'Profile field', contains: 'Contains', onlyData: 'Show only questions with data', reset: 'Reset filters', none: '—',
@@ -79,6 +81,8 @@ const U = {
     loginHint: 'استخدم رمز المسؤول نفسه المستخدم في صفحة إدارة الاستبيان.', loginErr: 'لم يُقبل هذا الرمز.', netErr: 'تعذّر الوصول إلى الخادم. حاول مرة أخرى بعد قليل.',
     pick: 'اختر استبيانًا', completed: 'مكتملة', nAll: k => `ن = ${k} إجابة مكتملة`, nFiltered: (k, t) => `ن = ${k} من ${t} إجابة مكتملة (بعد التصفية)`,
     updated: 'آخر تحديث', refresh: 'تحديث', auto: 'تحديث تلقائي كل ٦٠ ثانية', chartLang: 'لغة الرسم', uiToggle: 'English',
+    pptx: 'تصدير PowerPoint (‎.pptx)', pptMode: 'PowerPoint', pptCharts: 'رسوم قابلة للتعديل', pptPictures: 'صور',
+    pptxDone: k => `نُزّل عرض PowerPoint (عدد الشرائح: ${k})`,
     present: 'عرض تقديمي', zip: 'تصدير المحدد كصور PNG (ZIP)', selAll: 'تحديد الكل', selNone: 'إلغاء التحديد', selected: k => `${k} محدد`,
     filters: 'عوامل التصفية', from: 'أُرسل من', to: 'أُرسل حتى', lang: 'لغة الإجابة', all: 'الكل', en: 'الإنجليزية', ar: 'العربية',
     sai: 'الجهاز', field: 'حقل بيانات المجيب', contains: 'يحتوي على', onlyData: 'إظهار الأسئلة التي لها بيانات فقط', reset: 'إعادة ضبط التصفية', none: '—',
@@ -211,7 +215,7 @@ function renderShell() {
       <label class="chk">${esc(W.chartLang)} <select id="chartLang">${opt('en', 'English', prefs.chart)}${opt('ar', 'العربية', prefs.chart)}</select></label>
       <span class="sp"></span><span class="muted small" id="selTxt"></span>
       <button class="btn sm" id="selAll" type="button">${esc(W.selAll)}</button><button class="btn sm" id="selNone" type="button">${esc(W.selNone)}</button>
-      <button class="btn sm" id="zipBtn" type="button">${esc(W.zip)}</button><button class="btn primary sm" id="presentBtn" type="button">${esc(W.present)}</button>
+      <button class="btn sm" id="zipBtn" type="button">${esc(W.zip)}</button><button class="btn sm" id="pptxBtn" type="button">${esc(W.pptx)}</button><button class="btn primary sm" id="presentBtn" type="button">${esc(W.present)}</button>
     </div>
     <details class="panel" id="fPanel"${activeFilters(F) || F.only ? ' open' : ''}><summary>${esc(W.filters)}</summary><div class="grid">
       <div class="fld"><label for="fFrom">${esc(W.from)}</label><input type="date" id="fFrom" value="${esc(F.from)}"></div>
@@ -231,6 +235,7 @@ function renderShell() {
       <div class="fld"><label for="eBg">${esc(W.bg)}</label><select id="eBg">${opt('white', W.white, e.bg)}${opt('transparent', W.transparent, e.bg)}</select></div>
       <div class="fld" style="grid-column:1/-1"><label>${esc(W.include)}</label><div class="bar">
         ${['title', 'question', 'n', 'footer'].map(k => `<label class="chk"><input type="checkbox" id="eInc_${k}"${e.inc[k] ? ' checked' : ''}> ${esc(W['inc' + k[0].toUpperCase() + k.slice(1)] || W.incN)}</label>`).join('')}</div></div>
+      <div class="fld"><label for="ePptMode">${esc(W.pptMode)}</label><select id="ePptMode">${opt('chart', W.pptCharts, e.pptMode || 'chart')}${opt('picture', W.pptPictures, e.pptMode || 'chart')}</select></div>
       <div class="fld" style="grid-column:1/-1"><label class="chk"><input type="checkbox" id="eHideId"${e.hideId !== false ? ' checked' : ''}> ${esc(W.hideId)}</label><div class="hint">${esc(W.hideIdHint)}</div></div>
       <div class="fld" style="grid-column:1/-1"><label for="eFooter">${esc(W.footer)}</label><input id="eFooter" value="${esc(e.footer)}" placeholder="{survey} · n = {n} · {date}" style="width:100%"><div class="hint">${esc(W.footerHint)}</div></div>
     </div></details>
@@ -250,6 +255,7 @@ function wireShell() {
   $('#selAll').onclick = () => { document.querySelectorAll('#list .card:not(.off) input.sel').forEach(c => { c.checked = true; selected.add(c.dataset.key); }); renderSel(); };
   $('#selNone').onclick = () => { selected.clear(); document.querySelectorAll('#list input.sel').forEach(c => { c.checked = false; }); renderSel(); };
   $('#zipBtn').onclick = exportZip;
+  $('#pptxBtn').onclick = exportPptx;
   $('#presentBtn').onclick = present;
   const fset = (id, k, ev = 'change') => { const el = $('#' + id); if (el) el.addEventListener(ev, () => { F[k] = el.type === 'checkbox' ? el.checked : el.value; applyFilters(); renderStat(); refreshCards(); }); };
   fset('fFrom', 'from'); fset('fTo', 'to'); fset('fLang', 'lang'); fset('fSai', 'sai'); fset('fField', 'field'); fset('fText', 'text', 'input'); fset('fOnly', 'only');
@@ -261,6 +267,7 @@ function wireShell() {
   eset('eRatio', t => { e.ratio = Number(t.value) || 2; }); eset('eBg', t => { e.bg = t.value; });
   ['title', 'question', 'n', 'footer'].forEach(k => eset('eInc_' + k, t => { e.inc[k] = t.checked; }));
   eset('eHideId', t => { e.hideId = t.checked; });
+  eset('ePptMode', t => { e.pptMode = t.value; });
   $('#eFooter').addEventListener('input', ev => { e.footer = ev.target.value; savePrefs(); clearTimeout(wireShell.ft); wireShell.ft = setTimeout(refreshCards, 250); });
   $('#tabQ').onclick = () => { tab = 'q'; renderShell(); };
   $('#tabC').onclick = () => { tab = 'c'; renderShell(); };
@@ -434,6 +441,41 @@ async function copyPng(it) {
     toast(W.copied);
   } catch (e) { toast(e && e.message === W.badSize ? W.badSize : W.copyFail, 3500); }
 }
+// PowerPoint deck: same selection rule as present mode (selected charts, else every chart with data on the current tab),
+// same filters, chart language and identity option as the other exports; text questions are never included
+async function exportPptx() {
+  const pool = (selected.size ? allChartItems().filter(it => selected.has(it.key)) : items().filter(it => it.g || (CHART_TYPES[it.m.kind] || []).length).filter(it => hasData(it)))
+    .filter(it => it.g || (CHART_TYPES[it.m.kind] || []).length);
+  if (!pool.length) { toast(W.presentNone); return; }
+  const btn = $('#pptxBtn'); btn.disabled = true; const label = btn.textContent; btn.textContent = W.working;
+  try {
+    const [{ buildDeck }, { buildPptx, BOX }] = await Promise.all([import('/insights-pptx.js'), import('/pptx.js')]);
+    const e = prefs.exp, lang = prefs.chart, mode = e.pptMode === 'picture' ? 'picture' : 'chart', date = new Date().toISOString().slice(0, 10);
+    const all = { title: true, question: true, n: true, footer: true };
+    const entries = [];
+    if (mode === 'picture') await fontsReady();
+    for (const it of pool) {
+      const agg = aggOf(it), s = stateOf(it);
+      const spec = chartSpec(it, agg, { type: s.type, lang, inc: all, footer: e.footer, surveyTitle: lab(DATA.definition.title, lang) || SLUG, date,
+        filters: describeFilters(F, lang, MODEL, { hideIdentity: e.hideId !== false }), total: RS.length,
+        ordinal: it.m ? (it.m.q.type === 'yes_no' || inGroup(it.m.id)) : true, background: '#ffffff', order: s.order });
+      const entry = { item: it, agg, spec, type: s.type, excludeNeutral: s.exn };
+      if (mode === 'picture') {        // the page's own renderer, chart only (the slide carries title, n and footer)
+        const w = 1920, h = Math.round(w * BOX.content.cy / BOX.content.cx), c = document.createElement('canvas');
+        c.width = w; c.height = h; const k = w / LOGICAL_W, ctx = c.getContext('2d'); ctx.setTransform(k, 0, 0, k, 0, 0);
+        renderChart(ctx, { ...spec, title: undefined, question: undefined, subtitle: undefined, footer: undefined }, LOGICAL_W, h / k);
+        entry.png = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/png'))).arrayBuffer()); entry.pngW = w; entry.pngH = h;
+      }
+      entries.push(entry);
+    }
+    const deck = buildDeck(entries, { lang, mode, surveyTitle: lab(DATA.definition.title, lang) || SLUG, total: RS.length, date, created: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+      filters: describeFilters(F, lang, MODEL, { hideIdentity: e.hideId !== false }) });
+    saveBlob(new Blob([buildPptx(deck)], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), `${safe(SLUG)}_${lang}_${date}.pptx`);
+    toast(W.pptxDone(deck.slides.length));
+  } catch (err) { toast(err.message || String(err), 4000); }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+
 async function exportZip() {
   const its = allChartItems().filter(it => selected.has(it.key));
   if (!its.length) { toast(W.zipNone, 3000); return; }
