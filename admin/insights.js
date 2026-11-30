@@ -2,7 +2,7 @@
 // Data: GET /api/admin/survey/:slug (the admin page's own endpoint), aggregated in the browser. Read-only: this page never
 // writes anything. The admin token stays in sessionStorage (shared with the admin page), is sent only as a Bearer header,
 // and is never put in a URL, a log line or an export.
-import { questionModel, CHART_TYPES, defaultChart, filterResponses, activeFilters, saiList, profileFields, aggregate, comparisonGroups, aggregateGroup, lab } from '/insights-data.js';
+import { questionModel, CHART_TYPES, defaultChart, filterResponses, activeFilters, saiList, profileFields, aggregate, comparisonGroups, aggregateGroup, lab, usesLastSave } from '/insights-data.js';
 import { chartSpec, describeFilters } from '/insights-specs.js';
 import { renderChart, naturalHeight, fontsReady, hitAt, LOGICAL_W } from '/charts.js';
 import { zip } from '/xlsx.js';
@@ -58,6 +58,8 @@ const U = {
     exportSettings: 'Export settings (PNG, ZIP, present mode)', size: 'Size', custom: 'Custom', width: 'Width (px)', height: 'Height (px)', ratio: 'Pixel ratio',
     bg: 'Background', white: 'White', transparent: 'Transparent', include: 'Include', incTitle: 'Title', incQuestion: 'Question text', incN: '“n =”', incFooter: 'Footer',
     footer: 'Footer text', footerHint: '{survey}, {n} and {date} are filled in for each chart. Active filters are always stated under the title. The preview on this page shows these settings.',
+    dateNote: 'Dates are submission dates (Cairo time).',
+    dateNoteOld: (k, t) => `Dates are submission dates (Cairo time). ${k} of ${t} completed responses were submitted before submission times were recorded: their last-save date is used instead (it can be later if the response was edited after submitting).`,
     hideId: 'Hide identity filters in exports',
     hideIdHint: 'PNG, copy, ZIP and present mode then say “Filtered to a subset of respondents” instead of the SAI or respondent text you filtered on. Date and language filters stay visible. The charts on this page still show the real filter.',
     presets: { '1920x1080': '1920 × 1080 (slide 16:9)', '1280x720': '1280 × 720', '1080x1080': '1080 × 1080 (square)', custom: 'Custom…' },
@@ -83,6 +85,8 @@ const U = {
     exportSettings: 'إعدادات التصدير (PNG وZIP والعرض التقديمي)', size: 'المقاس', custom: 'مخصص', width: 'العرض (بكسل)', height: 'الارتفاع (بكسل)', ratio: 'كثافة البكسل',
     bg: 'الخلفية', white: 'بيضاء', transparent: 'شفافة', include: 'تضمين', incTitle: 'العنوان', incQuestion: 'نص السؤال', incN: '«ن =»', incFooter: 'التذييل',
     footer: 'نص التذييل', footerHint: 'تُستبدل {survey} و{n} و{date} لكل رسم. تُذكر عوامل التصفية النشطة دائمًا تحت العنوان. تعرض المعاينة في هذه الصفحة هذه الإعدادات.',
+    dateNote: 'التواريخ هي تواريخ الإرسال (بتوقيت القاهرة).',
+    dateNoteOld: (k, t) => `التواريخ هي تواريخ الإرسال (بتوقيت القاهرة). أُرسلت ${k} من ${t} إجابة مكتملة قبل بدء تسجيل أوقات الإرسال، فيُستخدم تاريخ آخر حفظ لها بدلًا من ذلك (وقد يكون لاحقًا إذا عُدّلت الإجابة بعد إرسالها).`,
     hideId: 'إخفاء عوامل التصفية التي تكشف هوية المجيبين في التصدير',
     hideIdHint: 'تذكر عندئذ صور PNG والنسخ وملف ZIP والعرض التقديمي عبارة «مقصورة على مجموعة فرعية من المجيبين» بدل اسم الجهاز أو نص بيانات المجيب المستخدم في التصفية. تبقى تصفية التاريخ واللغة ظاهرة. تعرض الرسوم في هذه الصفحة التصفية الفعلية.',
     presets: { '1920x1080': '1920 × 1080 (شريحة 16:9)', '1280x720': '1280 × 720', '1080x1080': '1080 × 1080 (مربع)', custom: 'مخصص…' },
@@ -217,7 +221,8 @@ function renderShell() {
       ${pf.length ? `<div class="fld"><label for="fField">${esc(W.field)}</label><select id="fField">${opt('', W.none, F.field)}${pf.map(m => opt(m.id, `${m.num} ${m.short[prefs.ui] || m.short.en}`, F.field)).join('')}</select></div>
       <div class="fld"><label for="fText">${esc(W.contains)}</label><input id="fText" value="${esc(F.text)}" autocomplete="off"></div>` : ''}
       <div class="fld"><label class="chk"><input type="checkbox" id="fOnly"${F.only ? ' checked' : ''}> ${esc(W.onlyData)}</label></div>
-      <div class="fld"><button class="btn sm" id="fReset" type="button">${esc(W.reset)}</button></div></div></details>
+      <div class="fld"><button class="btn sm" id="fReset" type="button">${esc(W.reset)}</button></div></div>
+      <p class="hint" id="dateNote">${esc(dateNote())}</p></details>
     <details class="panel" id="ePanel"><summary>${esc(W.exportSettings)}</summary><div class="grid">
       <div class="fld"><label for="ePreset">${esc(W.size)}</label><select id="ePreset">${Object.entries(W.presets).map(([k, v]) => opt(k, v, e.preset)).join('')}</select></div>
       <div class="fld eCustom"><label for="eW">${esc(W.width)}</label><input type="number" id="eW" min="200" max="8000" value="${e.cw}"></div>
@@ -260,11 +265,17 @@ function wireShell() {
   $('#tabQ').onclick = () => { tab = 'q'; renderShell(); };
   $('#tabC').onclick = () => { tab = 'c'; renderShell(); };
 }
+// the date filter uses the submission date; responses submitted before submission times were recorded use their last save
+function dateNote() {
+  const done = DATA.responses.filter(r => r.is_complete), old = done.filter(usesLastSave).length;
+  return old ? W.dateNoteOld(old, done.length) : W.dateNote;
+}
 function toggleUi() { prefs.ui = prefs.ui === 'ar' ? 'en' : 'ar'; W = U[prefs.ui]; savePrefs(); setDir(); }
 function applyFilters() { TOTAL = DATA.responses.filter(r => r.is_complete).length; RS = filterResponses(DATA.responses, F); }
 function renderStat() {
   const nt = $('#nTxt'); if (!nt) return;
   nt.textContent = activeFilters(F) ? W.nFiltered(RS.length, TOTAL) : W.nAll(TOTAL);
+  const dn = $('#dateNote'); if (dn) dn.textContent = dateNote();
   $('#updTxt').textContent = `· ${W.updated} ${lastUpdate.toLocaleTimeString(prefs.ui === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')}`;
 }
 function renderSel() { $('#selTxt').textContent = selected.size ? W.selected(selected.size) : ''; }

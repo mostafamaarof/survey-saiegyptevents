@@ -443,12 +443,19 @@
         '<button class="btn btn-primary btn-sm" id="xlsxBtn" title="Formatted workbook: all answers, a summary and the question list">Export Excel</button>'+
         '<button class="btn btn-ghost btn-sm" id="csvBtn">Export CSV</button>'+
         '<a class="btn btn-ghost btn-sm" href="/admin/insights.html?survey='+encodeURIComponent(current)+'" title="Charts of the completed responses, PNG export and present mode">Results visualizer</a></div></div>'+
-      '<div style="overflow:auto"><table><thead><tr><th>SAI / Source</th><th>Status</th><th>Updated</th><th>Language</th></tr></thead><tbody>'+
+      '<div style="overflow:auto"><table><thead><tr><th>SAI / Source</th><th>Status</th><th>Submitted (Cairo)</th><th>Last saved (UTC)</th><th>Language</th></tr></thead><tbody>'+
       (rows.length? rows.map(function(r){
         var src=(r.sai_name? esc(r.sai_name):'<span class="muted">Anonymous</span>')+(r.link_label?' <span class="muted">· link: '+esc(r.link_label)+'</span>':'');
-        return '<tr><td>'+src+'</td><td><span class="pill '+(r.is_complete?'completed':'started')+'">'+(r.is_complete?'Completed':'Draft')+'</span></td><td class="mono">'+esc((r.updated_at||'').replace('T',' ').slice(0,16))+'</td><td>'+esc((r.lang||'').toUpperCase())+'</td></tr>';
-      }).join(''):'<tr><td colspan="4" class="muted">No responses yet.</td></tr>')+
-      '</tbody></table></div></div>';
+        // completed_at: the first submission (migration 0005). Older completed responses have none: never invented, see the note below.
+        var sub=r.completed_at? '<td class="mono sub">'+esc(fmtCairo(r.completed_at).replace(' (Cairo)',''))+'</td>'
+          : r.is_complete? '<td class="sub"><span class="muted" title="Submitted before submission times were recorded. Last saved shows the closest known time.">not recorded</span></td>'
+          : '<td class="sub"><span class="muted">—</span></td>';
+        return '<tr><td>'+src+'</td><td><span class="pill '+(r.is_complete?'completed':'started')+'">'+(r.is_complete?'Completed':'Draft')+'</span></td>'+sub+'<td class="mono">'+esc((r.updated_at||'').replace('T',' ').slice(0,16))+'</td><td>'+esc((r.lang||'').toUpperCase())+'</td></tr>';
+      }).join(''):'<tr><td colspan="5" class="muted">No responses yet.</td></tr>')+
+      '</tbody></table></div>'+
+      (rows.some(function(r){return r.is_complete&&!r.completed_at;})?
+        '<p class="muted" id="subNote" style="margin-top:10px">“not recorded”: the response was submitted before submission times were recorded. Its <b>Last saved</b> time is the closest known time (it can be later than the submission if the response was edited afterwards).</p>':'')+
+      '</div>';
     document.getElementById('tabBody').innerHTML=body;
     document.getElementById('csvBtn').onclick=function(){exportCSV(d,defs);};
     document.getElementById('xlsxBtn').onclick=function(){exportXLSX(d,document.getElementById('xlsxLang').value);};
@@ -473,6 +480,7 @@
     var L=function(o){return o?(o[lang]||o.en||''):'';};
     var headers=['SAI','Focal point','Status','Language','Updated'];
     defs.forEach(function(q){ headers.push('Q'+q.displayNum+(q.hidden?' [hidden]':'')+' '+L(q.label).slice(0,60)); if(q.allow_other)headers.push('Q'+q.displayNum+' other'); if(q.followup)headers.push('Q'+q.displayNum+' followup'); });
+    headers.push('Submitted (UTC)');      // last, so the existing columns keep their positions
     var lines=[headers];
     d.responses.forEach(function(r){
       var row=[r.sai_name||'', (r.answers&&r.answers.q_focal)||'', r.is_complete?'Completed':'Draft', (r.lang||'').toUpperCase(), (r.updated_at||'')];
@@ -481,6 +489,7 @@
         if(q.allow_other) row.push((r.answers&&r.answers[q.id+'__other'])||'');
         if(q.followup) row.push((r.answers&&r.answers[q.id+'_followup'])||'');
       });
+      row.push(r.completed_at || (r.is_complete ? '(not recorded)' : ''));
       lines.push(row);
     });
     var csv=lines.map(function(ln){return ln.map(csvCell).join(',');}).join('\r\n');

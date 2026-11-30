@@ -62,7 +62,13 @@ export const defaultChart = m => (m.kind === 'choice' ? (m.q.type === 'yes_no' ?
 // ── filters ──
 export const saiOf = r => txt(r.sai_name) || txt(r.answers && r.answers.q_sai) || '';
 const norm = s => String(s == null ? '' : Array.isArray(s) ? s.join(' ') : s).trim().toLowerCase().replace(/\s+/g, ' ');
-const dayOf = s => String(s || '').slice(0, 10);
+// Date filter = submission date as a Cairo calendar day. completed_at (the first submission, migration 0005) when recorded;
+// otherwise the last-save time, for responses submitted before submission times were recorded (see usesLastSave).
+const CAIRO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+const utcMs = s => { if (!s) return NaN; const x = String(s).trim().replace(' ', 'T'); return Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(x) ? x : x + 'Z'); };
+export function submittedDay(r) { const t = utcMs(r && (r.completed_at || r.updated_at)); return Number.isFinite(t) ? CAIRO_DAY.format(t) : ''; }
+export const usesLastSave = r => !!(r && r.is_complete && !r.completed_at);
+const dayOf = submittedDay;
 // Free-text profile fields: short text questions of the first section ("Name of SAI", "UN organization(s) covered"…).
 export const profileFields = model => model.filter(m => m.si === 0 && m.q.type === 'short_text');
 
@@ -70,7 +76,7 @@ export const profileFields = model => model.filter(m => m.si === 0 && m.q.type =
 export function filterResponses(responses, f = {}) {
   const needle = norm(f.text);
   return (responses || []).filter(r => r && r.is_complete
-    && (!f.from || dayOf(r.updated_at) >= f.from) && (!f.to || dayOf(r.updated_at) <= f.to)
+    && (!f.from || dayOf(r) >= f.from) && (!f.to || dayOf(r) <= f.to)
     && (!f.lang || r.lang === f.lang)
     && (!f.sai || norm(saiOf(r)) === norm(f.sai))
     && (!f.field || !needle || norm((r.answers || {})[f.field]).includes(needle)));

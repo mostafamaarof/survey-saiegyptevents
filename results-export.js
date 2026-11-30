@@ -13,7 +13,7 @@ import { buildXlsx, colName, S } from './xlsx.js';
 const T = {
   en: {
     responses: 'Responses', summary: 'Summary', questions: 'Questions',
-    num: '#', respondent: 'Respondent', source: 'Source', status: 'Status', language: 'Language', updated: 'Last saved (UTC)',
+    num: '#', respondent: 'Respondent', source: 'Source', status: 'Status', language: 'Language', updated: 'Last saved (UTC)', submitted: 'Submitted (UTC)', notRecorded: '(not recorded)',
     invitation: 'Invitation', link: 'General link', anonymous: 'Anonymous', completed: 'Completed', draft: 'Draft (not submitted)',
     en: 'English', ar: 'Arabic', info: 'Respondent', optional: 'optional', required: 'required', hidden: 'hidden',
     noAnswer: '(no answer)', na: 'n/a', notSpecified: '(not specified)', other: 'Other',
@@ -23,7 +23,8 @@ const T = {
     legendTitle: 'How to read the cells:',
     legend: [['(no answer)', 'the question was left blank (optional question, or not reached yet in a draft)', S.none],
       ['n/a', 'the extra text box was not shown because of the answer given (e.g. “Other” was not chosen, or the answer was not the one that opens the box)', S.na],
-      ['(not specified)', 'the extra text box was shown but left empty', S.unspecified]],
+      ['(not specified)', 'the extra text box was shown but left empty', S.unspecified],
+      ['(not recorded)', 'submission time: the response was submitted before submission times were recorded; “Last saved” is the closest known time', S.none]],
     sumNote: c => `Based on the ${c} completed (submitted) response(s). Drafts are listed on the Responses sheet but not counted here.`,
     sumNoneNote: 'No completed responses yet. Drafts are listed on the Responses sheet.',
     answered: 'Answered', noAns: 'No answer', of: 'of', option: 'Answer', count: 'Count', pctAnswered: '% of those who answered',
@@ -41,7 +42,7 @@ const T = {
   },
   ar: {
     responses: 'الإجابات', summary: 'الملخص', questions: 'الأسئلة',
-    num: '#', respondent: 'المجيب', source: 'المصدر', status: 'الحالة', language: 'اللغة', updated: 'آخر حفظ (UTC)',
+    num: '#', respondent: 'المجيب', source: 'المصدر', status: 'الحالة', language: 'اللغة', updated: 'آخر حفظ (UTC)', submitted: 'وقت الإرسال (UTC)', notRecorded: '(غير مسجَّل)',
     invitation: 'دعوة', link: 'رابط عام', anonymous: 'مجهول', completed: 'مكتمل', draft: 'مسودة (لم تُرسل)',
     en: 'الإنجليزية', ar: 'العربية', info: 'المجيب', optional: 'اختياري', required: 'إلزامي', hidden: 'مخفي',
     noAnswer: '(لا إجابة)', na: 'لا ينطبق', notSpecified: '(لم يُحدَّد)', other: 'أخرى',
@@ -51,7 +52,8 @@ const T = {
     legendTitle: 'دليل قراءة الخلايا:',
     legend: [['(لا إجابة)', 'تُرك السؤال دون إجابة (سؤال اختياري، أو لم يُصل إليه بعد في المسودة)', S.none],
       ['لا ينطبق', 'لم يظهر مربع النص الإضافي بسبب الإجابة المختارة (مثلًا لم يُختر «أخرى»)', S.na],
-      ['(لم يُحدَّد)', 'ظهر مربع النص الإضافي لكنه تُرك فارغًا', S.unspecified]],
+      ['(لم يُحدَّد)', 'ظهر مربع النص الإضافي لكنه تُرك فارغًا', S.unspecified],
+      ['(غير مسجَّل)', 'وقت الإرسال: أُرسلت الإجابة قبل بدء تسجيل أوقات الإرسال؛ «آخر حفظ» هو أقرب وقت معروف', S.none]],
     sumNote: c => `مبني على ${c} إجابة مكتملة (مُرسلة). المسودات مدرجة في ورقة الإجابات ولا تُحتسب هنا.`,
     sumNoneNote: 'لا توجد إجابات مكتملة بعد. المسودات مدرجة في ورقة الإجابات.',
     answered: 'أجاب', noAns: 'لا إجابة', of: 'من', option: 'الإجابة', count: 'العدد', pctAnswered: '٪ ممن أجابوا',
@@ -191,7 +193,7 @@ export function buildResultsSheets(def, responses, opts = {}) {
   const when = fmtDate(opts.exportedAt || new Date().toISOString()) + ' UTC';
 
   // ════ Responses ════
-  const META = [W.num, W.respondent, W.source, W.status, W.language, W.updated], metaW = [5, 30, 22, 21, 11, 17];
+  const META = [W.num, W.respondent, W.source, W.status, W.language, W.updated, W.submitted], metaW = [5, 30, 22, 21, 11, 17, 17];
   const cols = []; plan.forEach(e => e.cols.forEach(c => cols.push({ e, c })));
   const width = META.length + cols.length, last = colName(width - 1);
   const rows = [], merges = [];
@@ -222,7 +224,9 @@ export function buildResultsSheets(def, responses, opts = {}) {
     const src = r.invitation_id ? W.invitation : r.link_id ? `${W.link}${r.link_label ? ' · ' + r.link_label : ''}` : '';
     const row = [{ v: i + 1, s: S.num }, { v: r.sai_name || W.anonymous, s: r.sai_name ? S.bold : S.none }, { v: src, s: S.body },
       { v: r.is_complete ? W.completed : W.draft, s: r.is_complete ? S.body : S.warn }, { v: W[r.lang === 'ar' ? 'ar' : 'en'], s: S.body },
-      { v: fmtDate(r.updated_at), s: S.body }];
+      { v: fmtDate(r.updated_at), s: S.body },
+      // submission time (first completion); drafts have none; older completed responses were never given one
+      r.completed_at ? { v: fmtDate(r.completed_at), s: S.body } : r.is_complete ? { v: W.notRecorded, s: S.none } : { v: '—', s: S.none }];
     cols.forEach(({ e, c }) => row.push(cellFor(e, c, r.answers, lang)));
     rows.push(row);
   });
